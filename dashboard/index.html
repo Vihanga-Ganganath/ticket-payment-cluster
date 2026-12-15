@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ticket & Payment Distributed Cluster</title>
+  <style>
+    :root {
+      --bg: #eef5f0;
+      --card: #ffffff;
+      --primary: #16a34a;
+      --primary-dark: #15803d;
+      --accent: #7c3aed;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #dbe7df;
+      --danger: #dc2626;
+      --warn: #d97706;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1150px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; }
+
+    /* Nodes Strip */
+    .nodes-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 20px; }
+    .node-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; transition: 0.2s;
+    }
+    .node-card.offline { opacity: 0.55; border-color: #fecaca; background: #fef2f2; }
+    .node-card.leader { border: 2px solid var(--primary); }
+    .node-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+      background: #e2e8f0; color: #334155;
+    }
+    .badge.LEADER { background: #dcfce7; color: var(--primary-dark); }
+    .badge.CANDIDATE { background: #fef3c7; color: var(--warn); }
+    .badge.OFFLINE { background: #fee2e2; color: var(--danger); }
+    .node-meta { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+
+    /* Main 2-column layout */
+    .main-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1.1rem; }
+
+    /* Seats */
+    .seats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    .seat {
+      padding: 14px 8px; border-radius: 8px; text-align: center; font-weight: 700;
+      cursor: pointer; border: 2px solid transparent; transition: 0.15s;
+    }
+    .seat.AVAILABLE { background: #dcfce7; color: var(--primary-dark); }
+    .seat.HELD { background: #fef3c7; color: var(--warn); }
+    .seat.BOOKED { background: #fee2e2; color: var(--danger); }
+    .seat.selected { border-color: var(--accent); transform: scale(1.03); }
+    .seat small { display: block; font-size: 0.7rem; font-weight: 500; margin-top: 3px; }
+
+    /* Controls */
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    input, select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      border: none; padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer;
+      font-size: 0.85rem; transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-outline { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
+
+    /* Logs */
+    .log-box {
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px;
+      height: 330px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .log-entry { margin-bottom: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 6px; }
+    .log-ok { color: #4ade80; }
+    .log-err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Distributed Event Ticket & Payment Cluster</h1>
+        <div class="sub">5-Node REST/JSON Cluster • Quorum (3/5) Replication & Idempotent Payments</div>
+      </div>
+      <button class="btn-outline" onclick="refreshAll()">Refresh Now</button>
+    </header>
+
+    <!-- 5 Nodes Status -->
+    <div class="nodes-grid" id="nodesGrid"></div>
+
+    <div class="main-grid">
+      <!-- Left: Seat Map + Booking Actions -->
+      <div class="panel">
+        <h2>Event Seats (Click a seat to select)</h2>
+        <div class="seats-grid" id="seatsGrid"></div>
+
+        <div class="form-row">
+          <div>
+            <label>Target Node</label>
+            <select id="targetNode">
+              <option value="http://localhost:8081">Node 1 (:8081)</option>
+              <option value="http://localhost:8082">Node 2 (:8082)</option>
+              <option value="http://localhost:8083">Node 3 (:8083)</option>
+              <option value="http://localhost:8084">Node 4 (:8084)</option>
+              <option value="http://localhost:8085">Node 5 (:8085)</option>
+            </select>
+          </div>
+          <div>
+            <label>Selected Seat</label>
+            <input type="text" id="seatId" value="A1" readonly />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>User ID</label>
+            <input type="text" id="userId" value="user1" />
+          </div>
+          <div>
+            <label>Hold ID (auto-filled on hold)</label>
+            <input type="text" id="holdId" placeholder="hold-..." />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Ticket Amount ($)</label>
+            <input type="number" id="amount" value="50" />
+          </div>
+          <div>
+            <label>Idempotency Key</label>
+            <input type="text" id="idemKey" value="pay-key-101" />
+          </div>
+        </div>
+
+        <div class="btn-group">
+          <button class="btn-primary" onclick="holdSeat()">1. Hold Seat</button>
+          <button class="btn-accent" onclick="confirmPayment()">2. Pay & Confirm</button>
+          <button class="btn-outline" onclick="simulateRace()">Test Race (2 Users)</button>
+          <button class="btn-outline" onclick="retryPayment()">Retry Duplicate Pay</button>
+        </div>
+      </div>
+
+      <!-- Right: Live API Console -->
+      <div class="panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;">Live Cluster Response Log</h2>
+          <button class="btn-outline" style="padding:4px 10px; font-size:0.75rem;" onclick="clearLogs()">Clear</button>
+        </div>
+        <div class="log-box" id="logBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const NODES = [
+      { id: "node1", url: "http://localhost:8081" },
+      { id: "node2", url: "http://localhost:8082" },
+      { id: "node3", url: "http://localhost:8083" },
+      { id: "node4", url: "http://localhost:8084" },
+      { id: "node5", url: "http://localhost:8085" }
+    ];
+
+    let selectedSeat = "A1";
+    const defaultSeats = Array.from({ length: 10 }, (_, i) => ({
+      seat_id: `A${i + 1}`,
+      status: "AVAILABLE",
+      holder_id: ""
+    }));
+
+    function log(msg, isError = false) {
+      const box = document.getElementById("logBox");
+      const time = new Date().toLocaleTimeString();
+      const div = document.createElement("div");
+      div.className = "log-entry " + (isError ? "log-err" : "log-ok");
+      div.textContent = `[${time}] ${msg}`;
+      box.prepend(div);
+    }
+
+    function clearLogs() {
+      document.getElementById("logBox").innerHTML = "";
+    }
+
+    function selectSeat(seatId) {
+      selectedSeat = seatId;
+      document.getElementById("seatId").value = seatId;
+      renderSeats(window.latestSeats || defaultSeats);
+    }
+
+    function renderSeats(seats) {
+      window.latestSeats = seats;
+      const grid = document.getElementById("seatsGrid");
+      grid.innerHTML = "";
+      seats.sort((a, b) => a.seat_id.localeCompare(b.seat_id, undefined, { numeric: true }));
+      seats.forEach(s => {
+        const div = document.createElement("div");
+        div.className = `seat ${s.status} ${s.seat_id === selectedSeat ? "selected" : ""}`;
+        div.onclick = () => selectSeat(s.seat_id);
+        div.innerHTML = `${s.seat_id}<small>${s.status}${s.holder_id ? ` (${s.holder_id})` : ""}</small>`;
+        grid.appendChild(div);
+      });
+    }
+
+    async function pollNodes() {
+      const grid = document.getElementById("nodesGrid");
+      grid.innerHTML = "";
+      for (const n of NODES) {
+        const card = document.createElement("div");
+        try {
+          const res = await fetch(`${n.url}/health`, { signal: AbortSignal.timeout(900) });
+          const data = await res.json();
+          const role = data.role || "FOLLOWER";
+          card.className = `node-card ${role === "LEADER" ? "leader" : ""}`;
+          card.innerHTML = `
+            <div class="node-top">
+              <span>${n.id.toUpperCase()}</span>
+              <span class="badge ${role}">${role}</span>
+            </div>
+            <div class="node-meta">
+              Port: ${n.url.split(":")[2]}<br>
+              Term: ${data.term ?? 0} | Clock: ${data.clock ?? 0}
+            </div>`;
+        } catch {
+          card.className = "node-card offline";
+          card.innerHTML = `
+            <div class="node-top">
+              <span>${n.id.toUpperCase()}</span>
+              <span class="badge OFFLINE">OFFLINE</span>
+            </div>
+            <div class="node-meta">Port: ${n.url.split(":")[2]}<br>Unreachable</div>`;
+        }
+        grid.appendChild(card);
+      }
+    }
+
+    async function fetchSeats() {
+      const base = document.getElementById("targetNode").value;
+      try {
+        const res = await fetch(`${base}/seats`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) renderSeats(data);
+        }
+      } catch {
+        // Fallback until /seats endpoint is wired
+      }
+    }
+
+    async function holdSeat(customUser = null) {
+      const base = document.getElementById("targetNode").value;
+      const seat_id = document.getElementById("seatId").value;
+      const user_id = customUser || document.getElementById("userId").value;
+      const hold_id = `hold-${seat_id}-${Date.now()}`;
+      document.getElementById("holdId").value = hold_id;
+
+      try {
+        const res = await fetch(`${base}/book/hold`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ seat_id, user_id, hold_id, client_id: "web-dashboard" })
+        });
+        const data = await res.json();
+        log(`POST /book/hold (${user_id} -> ${seat_id}) [${res.status}]: ${JSON.stringify(data)}`, !res.ok);
+        fetchSeats();
+      } catch (e) {
+        log(`Hold failed: ${e.message}`, true);
+      }
+    }
+
+    async function confirmPayment() {
+      const base = document.getElementById("targetNode").value;
+      const payload = {
+        hold_id: document.getElementById("holdId").value,
+        seat_id: document.getElementById("seatId").value,
+        user_id: document.getElementById("userId").value,
+        amount: Number(document.getElementById("amount").value),
+        idempotency_key: document.getElementById("idemKey").value
+      };
+
+      try {
+        const res = await fetch(`${base}/payment/confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        log(`POST /payment/confirm [${res.status}]: ${JSON.stringify(data)}`, !res.ok);
+        fetchSeats();
+      } catch (e) {
+        log(`Payment failed: ${e.message}`, true);
+      }
+    }
+
+    // Concurrent race test: 2 users trying to hold the same seat at the exact same millisecond
+    function simulateRace() {
+      log(`--- Simulating concurrent race on ${selectedSeat} between user1 & user2 ---`);
+      holdSeat("user1");
+      holdSeat("user2");
+    }
+
+    // Duplicate retry test with the exact same Idempotency Key
+    function retryPayment() {
+      log(`--- Retrying payment with same key: ${document.getElementById("idemKey").value} ---`);
+      confirmPayment();
+    }
+
+    function refreshAll() {
+      pollNodes();
+      fetchSeats();
+    }
+
+    renderSeats(defaultSeats);
+    refreshAll();
+    setInterval(refreshAll, 2000);
+  </script>
+</body>
+</html>
