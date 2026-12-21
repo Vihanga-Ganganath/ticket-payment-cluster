@@ -14,9 +14,16 @@ type Manager struct {
 }
 
 // Creating New Manager Function
-func NewManager(timeout time.Duration) *Manager { // *Manager :- We are changing the same address
+func NewManager(timeout time.Duration) *Manager { // *Manager :- We are changing the same address (OUTPUT)
 	return &Manager{ // Makes the Manager and take it address
 		lastHeartbeat: time.Now(), // Starts the clock at right now.
 		timeout:       timeout,    // Saves the wait time you gave it.
 	}
+}
+
+// RecordHeartbeat saves the time when the leader checks in.
+func (m *Manager) RecordHeartbeat() { // A function that belongs to Manager.
+	m.mu.Lock()                  // Lock the door so nothing else messes with the time.
+	defer m.mu.Unlock()          // Remember to unlock the door when this function ends.
+	m.lastHeartbeat = time.Now() // Update the last heard time to right now.
 }
