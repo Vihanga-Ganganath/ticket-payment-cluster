@@ -12,3 +12,11 @@ type Manager struct {
 	lastHeartbeat time.Time     // The last time we heard from the leader.
 	timeout       time.Duration // How long we wait before thinking the leader is down.
 }
+
+// Creating New Manager Function
+func NewManager(timeout time.Duration) *Manager { // *Manager :- We are changing the same address
+	return &Manager{ // Makes the Manager and take it address
+		lastHeartbeat: time.Now(), // Starts the clock at right now.
+		timeout:       timeout,    // Saves the wait time you gave it.
+	}
+}
