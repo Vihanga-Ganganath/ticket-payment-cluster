@@ -27,3 +27,10 @@ func (m *Manager) RecordHeartbeat() { // A function that belongs to Manager.
 	defer m.mu.Unlock()          // Remember to unlock the door when this function ends.
 	m.lastHeartbeat = time.Now() // Update the last heard time to right now.
 }
+
+// IsLeaderAlive checks if the leader is still answering in time.
+func (m *Manager) IsLeaderAlive() bool { // Gives back true (alive) or false (too late).
+	m.mu.Lock()                                    // Lock the door so the time doesn't change while we check it.
+	defer m.mu.Unlock()                            // Remember to unlock the door when this function ends.
+	return time.Since(m.lastHeartbeat) < m.timeout // True if the time passed is still smaller than the limit.
+}
