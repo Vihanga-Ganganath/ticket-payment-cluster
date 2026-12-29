@@ -43,3 +43,18 @@ func (m *Manager) SetRole(r core.Role) {
 	defer m.mu.Unlock()
 	m.role = r
 }
+
+// VoteRequest is sent by a candidate to ask for a vote.
+type VoteRequest struct {
+	Term         int64  `json:"term"`           // election number
+	CandidateID  string `json:"candidate_id"`   // node asking for the vote
+	LastLogIndex int64  `json:"last_log_index"` // index of its last log entry
+	LastLogTerm  int64  `json:"last_log_term"`  // term of its last log entry
+}
+
+// VoteResponse is the answer to a vote request.
+type VoteResponse struct {
+	Term        int64  `json:"term"`         // current term of the voter
+	VoterID     string `json:"voter_id"`     // node that gives the answer
+	VoteGranted bool   `json:"vote_granted"` // true means yes
+}
