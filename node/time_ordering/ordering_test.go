@@ -31,3 +31,19 @@ func TestConcurrentTicks(t *testing.T) {
 		t.Fatalf("got %d, want 1000", got)
 	}
 }
+
+// Test whether nodeID breaks tiebreaks
+func TestStampTieBreak(t *testing) {
+	a, b := Stamp{4, "node1"}, Stamp{4, "node2"}
+	if !a.Before(b) || b.Before(a) {
+		t.Fatal("node ID must break ties")
+	}
+}
+
+// Benchmark to test how fast NextTimestamp runs over and over
+func BenchmarkNextTimestamp(b *testing.B) {
+	c := NewLamportClock()
+	for b.Loop() {
+		c.NextTimestamp()
+	}
+}
