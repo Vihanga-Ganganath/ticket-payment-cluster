@@ -6,12 +6,14 @@ import (
 )
 
 type Manager struct {
-	mu          sync.Mutex // lock to keep the data safe
-	nodeID      string     // name of this node
-	peers       []string   // other nodes in the cluster
-	currentTerm int64      // current election number
-	role        core.Role  // follower, candidate or leader
-	votedFor    string     // node we voted for in this term
+	mu           sync.Mutex // lock to keep the data safe
+	nodeID       string     // name of this node
+	peers        []string   // other nodes in the cluster
+	currentTerm  int64      // current election number
+	role         core.Role  // follower, candidate or leader
+	votedFor     string     // node we voted for in this term
+	lastLogIndex int64      // index of our last log entry
+	lastLogTerm  int64      // term of our last log entry
 }
 
 // NewManager creates a manager that starts as a follower in term 0.
@@ -85,7 +87,28 @@ func (m *Manager) HandleVoteRequest(req VoteRequest) VoteResponse {
 		return resp
 	}
 
+	// check 3: say no if the candidate has older data
+	if !m.isLogUpToDate(req) {
+		return resp
+	}
+
 	m.votedFor = req.CandidateID
 	resp.VoteGranted = true
 	return resp
+}
+
+// SetLastLog saves the index and term of our last log entry.
+func (m *Manager) SetLastLog(index int64, term int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastLogIndex = index
+	m.lastLogTerm = term
+}
+
+// isLogUpToDate checks if the candidate's log is as new as ours.
+func (m *Manager) isLogUpToDate(req VoteRequest) bool {
+	if req.LastLogTerm != m.lastLogTerm {
+		return req.LastLogTerm > m.lastLogTerm
+	}
+	return req.LastLogIndex >= m.lastLogIndex
 }
