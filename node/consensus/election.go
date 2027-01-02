@@ -54,7 +54,38 @@ type VoteRequest struct {
 
 // VoteResponse is the answer to a vote request.
 type VoteResponse struct {
-	Term        int64  `json:"term"`         // current term of the voter
-	VoterID     string `json:"voter_id"`     // node that gives the answer
-	VoteGranted bool   `json:"vote_granted"` // true means yes
+	Term        int64  `json:"term"` // current term of the voter
+	VoterID     string `json:"voter_id"`
+	VoteGranted bool   `json:"vote_granted"`
+}
+
+// HandleVoteRequest decides if this node gives its vote to a candidate.
+func (m *Manager) HandleVoteRequest(req VoteRequest) VoteResponse {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	// the answer is no until all checks pass
+	resp := VoteResponse{Term: m.currentTerm, VoterID: m.nodeID}
+
+	// check 1: say no to an old term
+	if req.Term < m.currentTerm {
+		return resp
+	}
+
+	// new term means a new election, so clear the old vote
+	if req.Term > m.currentTerm {
+		m.currentTerm = req.Term
+		m.votedFor = ""
+		m.role = core.Follower
+		resp.Term = m.currentTerm
+	}
+
+	// check 2: say no if we voted for another node
+	if m.votedFor != "" && m.votedFor != req.CandidateID {
+		return resp
+	}
+
+	m.votedFor = req.CandidateID
+	resp.VoteGranted = true
+	return resp
 }
