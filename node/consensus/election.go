@@ -69,6 +69,10 @@ func (m *Manager) HandleVoteRequest(req VoteRequest) VoteResponse {
 	// the answer is no until all checks pass
 	resp := VoteResponse{Term: m.currentTerm, VoterID: m.nodeID}
 
+	if req.CandidateID == "" {
+		return resp
+	}
+
 	// check 1: say no to an old term
 	if req.Term < m.currentTerm {
 		return resp
